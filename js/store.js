@@ -53,6 +53,9 @@ const blank = () => ({
 let state;
 try { state = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "{}")); }
 catch { state = blank(); }
+// Les remplacements faits pendant une séance ne valent que pour cette séance : le programme écrit reste la référence.
+// Anciens remplacements permanents effacés une fois (ils réécrivaient les séances, ex. biceps dans la séance jambes).
+if (!state.swapsOff) { state.swaps = {}; state.swapsOff = 1; }
 
 export const S = () => state;
 const hooks = new Set();
