@@ -158,7 +158,23 @@ export function pickModel(p) {
   if (p.goal === "restart") return "douce";
   return "prise";
 }
+// Plan alimentaire écrit par le coach (table cxs_coach_food_plans, copié dans l'état sous coachPlan).
+// Quand il existe, il prime sur le reste : objectifs du jour, moyennes de la semaine et repas prévus.
+export const coachPlan = (st = S()) => { const c = st?.coachPlan; return c?.days?.some(d => d?.on && +d.kcal > 0) ? c : null; };
+export function coachDay(date = today()) {
+  const c = coachPlan(); if (!c) return null;
+  const d = c.days[(new Date(date + "T12:00:00").getDay() + 6) % 7];
+  return d?.on && +d.kcal > 0 ? d : null;
+}
 export function targets(p = S().profile, date = today()) {
+  const t = engineTargets(p, date); if (!t || p !== S().profile) return t;
+  const cp = coachPlan(); if (!cp) return t;
+  // Repère de la semaine : moyenne des jours que le coach a écrits
+  const on = cp.days.filter(d => d?.on && +d.kcal > 0), moy = (k) => Math.round(on.reduce((a, d) => a + (+d[k] || 0), 0) / on.length);
+  return { ...t, kcal: moy("kcal"), prot: moy("p"), carbs: moy("c"), fat: moy("f"), coach: true, engine: { kcal: t.kcal, prot: t.prot, carbs: t.carbs, fat: t.fat } };
+}
+// Objectifs du moteur (profil, activité, modèle) et du plan de progression, sans le plan alimentaire du coach
+export function engineTargets(p = S().profile, date = today()) {
   if (!p || !MODELS) return null;
   const m = MODELS.find(x => x.id === (p.nutritionModel || pickModel(p))) || MODELS[0];
   const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + mifflinSexe(p.sex);
@@ -339,6 +355,7 @@ export function setEdPlan(st, val) {
 }
 // Les repas prévus pour une date : variante du jour si la semaine type le demande, sinon le plan principal
 export function planFor(date = today()) {
+  const cd = coachDay(date); if (cd?.meals?.some(m => m?.items?.length)) return cd.meals.filter(m => m?.items?.length);
   const W = weekType(), byId = (id) => id && id !== "main" ? variants().find(v => v.id === id)?.meals : null;
   let m = null;
   if (W.mode === "trainrest") m = byId(dayKind(date) === "train" ? W.train : W.rest);
@@ -356,6 +373,9 @@ const monthStart = (d) => d.slice(0, 8) + "01";
 const monthEnd = (d) => { const [y, m] = d.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
 export function dayTarget(date = today()) {
   const t = targets(S().profile, date); if (!t) return null;
+  // Jour écrit par le coach : ses chiffres, sans ajustement automatique (entraînement/repos, cheat meal)
+  const cd = coachDay(date);
+  if (cd) return { ...t, kcal: Math.round(+cd.kcal), prot: Math.round(+cd.p || t.prot), carbs: Math.round(+cd.c || 0), fat: Math.round(+cd.f || t.fat), base: Math.round(+cd.kcal), notes: ["Objectif fixé par ton coach"], coach: true };
   let kcal = t.kcal; const notes = [];
   const W = weekType();
   if (W.mode === "trainrest" && W.pct) {
