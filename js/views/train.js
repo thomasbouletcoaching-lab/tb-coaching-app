@@ -952,7 +952,7 @@ actions["ex-swap"] = async (b, d) => {
 };
 function doSwap(xi, n) {
   const cur = S().current, ex = cur.exercises[xi];
-  if (!cur.free && ex.kind !== "X") update(st => { if (n === ex.orig) delete st.swaps[ex.orig]; else st.swaps[ex.orig] = n; });
+  // Remplacement pour cette séance seulement : le programme n'est pas modifié
   const fresh = E.blankExercise(n);
   ex.name = n; ex.unit = fresh.unit; ex.bw = fresh.bw; ex.step = fresh.step; ex.e1 = fresh.e1; ex.bwAdd = fresh.bwAdd; ex.sug = fresh.sug;
   const add = fresh.bwAdd || 0;
