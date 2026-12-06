@@ -658,6 +658,8 @@ export function agenda(from, to) {
     Object.entries(moves).forEach(([a, b]) => { if (b < futureStart || a === b) return;
       const t0 = orig[a] || (a < futureStart ? p.s[seancesSemaine(lundiDe(a), p, lay)[a] ?? 0]?.[0] : null); if (!t0) return;
       futureMap[b] = futureMap[b] && futureMap[b] !== t0 ? `${futureMap[b]} + ${t0}` : t0; if (idxOf[a] != null && !orig[b]) idxOf[b] = idxOf[a]; });
+    // un jour reçu par déplacement (ex. samedi → dimanche) n'est pas un jour du programme : l'échange demandé s'y applique directement
+    Object.entries(S().echanges || {}).forEach(([k, i]) => { const q = p.s[+i]; if (k >= futureStart && movedTo[k] && !orig[k] && q && !skips[k]) { futureMap[k] = q[0]; idxOf[k] = +i; } });
   }
   for (let d = new Date(d0); d <= d1; d.setDate(d.getDate() + 1)) {
     const k = iso(d), dow = dowOf(k);
