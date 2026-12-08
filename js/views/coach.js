@@ -357,6 +357,7 @@ function memberAgenda(D) {
   return `<div class="row between mt12"><button class="icon-btn" data-a="mb-wk" data-v="-1" aria-label="Semaine précédente">${I.back}</button><b class="h3">Semaine du ${fmtDate(mon, { day: "numeric", month: "long" })}</b><button class="icon-btn" data-a="mb-wk" data-v="1" aria-label="Semaine suivante" style="transform:scaleX(-1)">${I.back}</button></div>
     <div class="list mt12">${days.map((k, i) => { const a = ag[k], modif = !!a && a.st !== "done" && a.st !== "rest", tx = a?.st === "away" ? `déplacée au ${fmtDate(a.to, { weekday: "long", day: "numeric" })}` : (a?.title || "Repos"); return `<${modif ? `button data-a="mb-jour" data-v="${k}"` : "div"} class="li"><span class="em" style="font-size:20px">${a ? { done: "✅", missed: "❌", planned: "🏋️", rest: "😌", away: "↪️" }[a.st] : "·"}</span><span class="grow"><b class="small">${E.DAY_NAMES[i]} ${Number(k.slice(8))}</b><br><span class="xs muted">${esc(tx)}${a?.coach ? " · 🤝 avec toi" : ""}${a?.time ? ` · ${a.time}` : ""}</span></span>${modif ? `<span class="xs muted">Changer ›</span>` : ""}</${modif ? "button" : "div"}>`; }).join("")}</div>
     <p class="xs muted mt4">Touche un jour pour choisir la séance, le jour et l'heure : c'est dans son agenda et dans le tien.</p>
+    <button class="btn btn-line mt8" style="width:100%" data-a="mb-reg">🕒 Horaires réguliers de la semaine</button>
     ${ns ? `<div class="card mt12"><div class="lbl">🎯 Programme</div><b>${esc(ns.p.name)}</b><p class="small muted mt4" style="margin:0">Semaine ${ns.week}/${ns.weeks} · ${esc(ns.phase)} · prochaine séance : ${esc(ns.title)}</p></div>` : ""}
     ${S().season?.blocks?.length ? `<div class="card mt12"><div class="lbl">🗓️ Saison</div>${E.seasonBlocks().map(b => `<div class="xs mt4">${b.cur ? "👉 " : ""}<b>${esc(E.FOCUS[b.focus]?.[0] || "")}</b> · ${b.weeks} sem. · ${esc((b.p?.name || "").split("·")[0])} · ${fmtDate(b.from, { day: "numeric", month: "short" })} → ${fmtDate(b.to, { day: "numeric", month: "short" })}</div>`).join("")}</div>` : ""}
     ${(S().goals || []).length ? `<div class="card mt12"><div class="lbl">🎯 Objectifs</div>${S().goals.map(g => { const s2 = E.goalStatus(g); return `<div class="xs mt4"><b>${esc(g.name)}</b> : ${fr(g.kg, 1)} kg × ${g.reps} avant le ${fmtDate(g.date, { day: "numeric", month: "short", year: "numeric" })} · aujourd'hui ${fr(s2.cur, 1)} / ${fr(s2.tgt, 1)} (1RM est.)</div>`; }).join("")}</div>` : ""}`;
@@ -702,6 +703,28 @@ forms["mb-slot"] = async (v, f) => {
     closeSheet(); toast("C'est dans son agenda ✓"); rerender();
   } catch (e) { toast("Enregistrement impossible : " + e.message); }
 };
+
+// Horaires réguliers : jour, heure et « avec moi » posés une fois pour toutes ; chaque semaine reprend le même créneau (modifiable jour par jour)
+actions["mb-reg"] = async () => {
+  const D = mbr.data?.data; if (!D) return;
+  let reg = []; try { const c = await cloud(); reg = await c.regularGet(mbr.id); } catch (e) { return toast("Horaires illisibles : " + e.message); }
+  const t = today(), jours = new Set();
+  withState(D, () => { const ag = E.agenda(t, addDays(t, 27)); Object.entries(ag).forEach(([k, a]) => { if (a && (a.st === "planned" || a.st === "missed" || a.st === "done")) jours.add(E.dowOf(k)); }); reg.forEach(r => jours.add(r.dow)); });
+  const dows = jours.size ? [...jours].sort() : [0, 1, 2, 3, 4, 5, 6], by = Object.fromEntries(reg.map(r => [r.dow, r]));
+  sheet(`<h2 class="h2">🕒 Horaires réguliers</h2><p class="small muted">${esc(mbrName())} s'entraîne à ces jours : donne l'heure habituelle et dis si c'est avec toi. Ça se répète chaque semaine, dans son agenda et dans le tien.</p>
+    <form data-f="mb-reg" class="mt12">${dows.map(i => { const r = by[i]; return `<div class="card soft mt8"><div class="row between"><b class="small">${E.DAY_NAMES[i]}</b><label class="xs"><input type="checkbox" name="on${i}" ${r ? "checked" : ""}> régulier</label></div>
+      <div class="grid2 mt8"><label class="field"><span>Heure</span><input type="time" name="time${i}" value="${esc(r?.time || "")}"></label><label class="field"><span>Durée (min)</span><input type="number" inputmode="numeric" name="dur${i}" value="${r?.duree || 60}" min="10" max="240"></label></div>
+      <div class="seg2 mt8"><label><input type="radio" name="avec${i}" value="1" ${r?.avec ? "checked" : ""}><span>🤝 Avec moi</span></label><label><input type="radio" name="avec${i}" value="0" ${r?.avec ? "" : "checked"}><span>🏃 En autonomie</span></label></div></div>`; }).join("")}
+      <label class="xs muted mt12" style="display:block"><input type="checkbox" name="notif" checked> Le prévenir d'un seul message</label>
+      <button class="btn btn-red mt12" style="width:100%">Enregistrer pour les prochaines semaines</button></form>
+    ${reg.length ? `<button class="btn btn-ghost btn-sm mt8" data-a="mb-reg-del">Supprimer les horaires réguliers</button>` : ""}`);
+};
+forms["mb-reg"] = async (v) => {
+  const days = [0, 1, 2, 3, 4, 5, 6].filter(i => v["on" + i]).map(i => ({ dow: i, time: v["time" + i] || "", duree: +v["dur" + i] || 60, avec: v["avec" + i] === "1" }));
+  try { const c = await cloud(); await c.regularSet(mbr.id, days, !!v.notif); closeSheet(); toast(days.length ? "Horaires réguliers enregistrés ✓" : "Horaires supprimés"); actions["adm-refresh"]?.(); }
+  catch (e) { toast("Enregistrement impossible : " + e.message); }
+};
+actions["mb-reg-del"] = async () => { try { const c = await cloud(); await c.regularSet(mbr.id, [], false); closeSheet(); toast("Horaires réguliers supprimés"); actions["adm-refresh"]?.(); } catch (e) { toast("Suppression impossible : " + e.message); } };
 actions["mb-question"] = async (b, d) => { try { const c = await cloud(); await c.questionHeure(mbr.id, d.d, d.t); closeSheet(); toast("Question envoyée : il/elle répond en un geste"); } catch (e) { toast("Envoi impossible : " + e.message); } };
 actions["mb-echange"] = async (b, d) => {
   if (!(await saisieStart(mbr.id, mbrName(), mbr.data?.data || {}))) return toast("Impossible pour le moment, réessaie.");
