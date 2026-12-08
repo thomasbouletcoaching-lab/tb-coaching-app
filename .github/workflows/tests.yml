@@ -37,6 +37,8 @@ jobs:
         run: node --test tests/soutenabilite.test.mjs
       - name: Tester la récupération et la fatigue nerveuse (feu du jour, décharge, séance allégée)
         run: node --test tests/recuperation.test.mjs
+      - name: Tester le plan de progression (cycles, paliers de calories, point du lundi)
+        run: node --test tests/progression.test.mjs
       - name: Tester la roadmap vers un record
         run: node --test tests/roadmap.test.mjs
       - name: Tester l'atelier Créer mon programme
@@ -79,6 +81,7 @@ jobs:
           node tests/programme-e2e.js
           node tests/meso-e2e.js
           node tests/monplan-e2e.js
+          node tests/progression-e2e.js
           node tests/indice-e2e.js
           node tests/semaine-e2e.js
           node tests/soutenabilite-e2e.js

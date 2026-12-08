@@ -45,6 +45,7 @@ Ancienne app coach : coach/index.html (monolithe)        │ webhooks
 | `js/quests.js` | Quêtes, séries et trophées |
 | `js/genre.js`, `js/paliers.js` | Genre choisi (accord des textes : `profile.genre`) et sexe déclaré (estimations : `profile.sex`), jamais déduits l'un de l'autre ; noms des paliers selon le genre et le profil réel (purs, testés) |
 | `js/crise.js`, `js/views/crise.js` | « Je craque » : règles de réponse à une envie, déclencheurs du journal (pur, testé) et écran. Journal dans `S().crises`, envoyé au coach seulement si `S().criseShare` (accord explicite) |
+| `js/progression.js`, `js/progression-etat.js`, `js/views/progression.js` | Plan de progression écrit par le coach (`cxs_coach_settings.data.progression`) : phases en boucle, paliers de calories selon le poids, pas, cardio, point du lundi, consignes ; page membre `#/progression`, éditeur coach `#/member-progression/<id>` (C78, pur et testé) |
 | `js/library.js` | Bibliothèque partagée par le coach (`cxs_library`) |
 | `js/exercices.js`, `js/views/bibliotheque.js` | Bibliothèque d'exercices classée selon les 8 patterns (`cxs_exercices`, version embarquée `data/exercices.json`) : voir `docs/bibliotheque-exercices.md` |
 | `js/social.js`, `js/views/social.js` | Partage (story, ami, programme), parrainage, amis et communauté : voir `docs/partage-communaute.md`. Tables `cxs_soc_*`, `cxs_parrainages`, `cxs_recompenses` (migration `2026-11-18_cxs_social.sql`) ; l'app marche sans |

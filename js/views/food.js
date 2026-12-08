@@ -1,5 +1,6 @@
 // Nutrition : journal (heures des repas), favoris, repas enregistrés, plan écrit, recettes, batch cooking,
 // jeûne, dépense calorique (MB, NEAT, EAT, TEF, TDEE), corps (poids, projection, mensurations, photos).
+import { objectifPas } from "../progression-etat.js";
 import { S, update, today, addPhoto, listPhotos, deletePhoto, updatePhoto } from "../store.js";
 import { nutriCard, nutriLevel } from "./nutri-detail.js";
 import * as N from "../nutrition.js";
@@ -807,7 +808,7 @@ actions["fast-stop"] = () => { update(st => { st.fasts = [...(st.fasts || []), {
 
 // ---------- Dépense calorique ----------
 // Pas réellement faits : même champ que la routine de l'accueil (daily[jour].steps), qui alimente le NEAT
-const stepsCard = (d, b) => `<div class="card mt12"><div class="rt" style="margin:0"><span class="em">👣</span><div class="grow"><b>Pas faits</b><div class="small muted">${b.totalSteps ? `≈ ${fr(EN.stepsKcal(b.steps))} kcal dans ton NEAT` : `objectif ${fr(S().profile?.stepsGoal || 8000)}`}</div></div><input class="inp" inputmode="numeric" placeholder="pas" value="${S().daily?.[d]?.steps ?? ""}" data-c="routine" data-k="steps" data-d="${d}" aria-label="Nombre de pas réellement faits"></div><p class="xs muted" style="margin:8px 0 0">Reprends le chiffre de l'app Santé de ton téléphone en fin de journée. Sans saisie, seul le NEAT de base (ton mode de vie) est compté.</p></div>`;
+const stepsCard = (d, b) => `<div class="card mt12"><div class="rt" style="margin:0"><span class="em">👣</span><div class="grow"><b>Pas faits</b><div class="small muted">${b.totalSteps ? `≈ ${fr(EN.stepsKcal(b.steps))} kcal dans ton NEAT` : `objectif ${fr(objectifPas(d))}`}</div></div><input class="inp" inputmode="numeric" placeholder="pas" value="${S().daily?.[d]?.steps ?? ""}" data-c="routine" data-k="steps" data-d="${d}" aria-label="Nombre de pas réellement faits"></div><p class="xs muted" style="margin:8px 0 0">Reprends le chiffre de l'app Santé de ton téléphone en fin de journée. Sans saisie, seul le NEAT de base (ton mode de vie) est compté.</p></div>`;
 export function burnBody() {
   const d = D(), b = EN.breakdown(d), bn = EN.burnedNow(d), p = S().profile, t = N.targets();
   if (!premium()) return `<div class="card mt12"><div class="lbl">🔥 Brûlées aujourd'hui</div><b class="num" style="font-size:34px">${fr(bn.now)} kcal</b><p class="small muted">à cette heure, sur environ ${fr(bn.total)} kcal prévues</p></div>${stepsCard(d, b)}

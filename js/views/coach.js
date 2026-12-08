@@ -18,6 +18,7 @@ import { QUIZ_TOKEN } from "./quizexos.js";
 import * as XO from "../exercices.js";
 import * as CA from "../cardio.js";
 import { ouvrirEditeur } from "./cardio.js";
+import { resumeCoach } from "./progression.js";
 import { ouvrirVideo } from "./video.js";
 import { absenceBanner, reseauBlock } from "./reseau.js";
 import { claimInvite } from "../sync.js";
@@ -267,6 +268,7 @@ routes.member = async () => {
   const m = (window.__members || []).find(x => x.id === R.param); if (!m) return go("admin");
   const o = m.onboarding || {}, ap = o.application, st = m.stats || {};
   if (mbr.id !== m.id) Object.assign(mbr, { id: m.id, tab: "suivi", day: null, vw: 0, data: null, settings: null });
+  if (window.__mbrSettings?.id === m.id) { mbr.settings = window.__mbrSettings.data; window.__mbrSettings = null; } // plan de progression juste enregistré
   if (!mbr.data) { $app.innerHTML = header(esc(m.name || "Membre"), "", { back: "admin" }) + `<main class="page"><p class="empty">Chargement de ses données…</p></main>`; await Promise.all([E.loadPrograms(), N.loadModels()]); try { mbr.data = (await c.memberData(m.id)) || { data: null }; mbr.settings = await c.coachSettingsGet(m.id).catch(() => ({})); mbr.reviews = await c.reviewsOf(m.id).catch(() => ({})); await XO.loadExercices().catch(() => { }); } catch (e) { mbr.data = { data: null, err: e.message }; } }
   const tabs = [["suivi", "🏠 Vue d'ensemble"], ["jour", "☀️ Journée"], ["seances", "🏋️ Séances"], ["stats", "📊 Stats"], ["agenda", "🗓️ Agenda"], ["corps", "⚖️ Corps"], ["profil", "👤 Profil"]];
   const D = mbr.data.data;
@@ -278,7 +280,7 @@ routes.member = async () => {
     ${D ? `<p class="xs muted mt4">Données mises à jour ${ago(mbr.data.updated_at)}</p>` : ""}`;
   if (mbr.tab !== "profil") {
     const body = !D ? `<p class="empty small">${mbr.data.err ? esc(mbr.data.err) : "Pas encore de données : elles arrivent quand ce membre ouvre l'app."}</p>` : withState(D, () => mbr.tab === "stats" ? statsMembre() : mbr.tab === "suivi" ? `<details class="card mt12 plis"><summary><b>📈 Régularité, bilans et historique</b></summary>${memberSuivi(D, m)}</details>` : mbr.tab === "jour" ? memberDay(D) : mbr.tab === "seances" ? memberSessions(D) : mbr.tab === "agenda" ? memberAgenda(D) : memberBody(D));
-    const cards = mbr.tab === "suivi" && D ? withState(D, () => vueEnsemble(m, D) + `<details class="card mt16 plis"><summary><b>⚙️ Réglages du suivi</b><span class="xs muted"> · objectif, mot, consignes, cardio, diète, bilans, échéances</span></summary>${fileCards(m, D)}</details>`) : mbr.tab === "suivi" && !D ? withState({}, () => `<div class="card mt12 grad"><b>🆕 Pas encore connecté</b><p class="small mt4" style="margin:4px 0 8px">Prépare son espace : programme, diète, course, objectif, consignes. Quand tout est prêt, envoie-lui son lien de connexion.</p><button class="btn btn-sm" style="background:#fff;color:#111;width:auto" data-a="pre-lien" data-id="${esc(m.id)}">🔗 Lien de connexion</button></div><div class="card mt12">${fileCards(m, {})}</div>`) : "";
+    const cards = mbr.tab === "suivi" && D ? withState(D, () => vueEnsemble(m, D) + `<details class="card mt16 plis"><summary><b>⚙️ Réglages du suivi</b><span class="xs muted"> · objectif, mot, consignes, plan de progression, cardio, diète, bilans, échéances</span></summary>${fileCards(m, D)}</details>`) : mbr.tab === "suivi" && !D ? withState({}, () => `<div class="card mt12 grad"><b>🆕 Pas encore connecté</b><p class="small mt4" style="margin:4px 0 8px">Prépare son espace : programme, diète, course, objectif, consignes. Quand tout est prêt, envoie-lui son lien de connexion.</p><button class="btn btn-sm" style="background:#fff;color:#111;width:auto" data-a="pre-lien" data-id="${esc(m.id)}">🔗 Lien de connexion</button></div><div class="card mt12">${fileCards(m, {})}</div>`) : "";
     $app.innerHTML = header(esc(m.name || "Membre"), esc(D?.plan ? `${(E.program(D.plan.programId)?.name || "").split("·")[0]} · semaine ${D.plan.week}` : m.email || ""), { back: "admin" }) + `<main class="page">${top}${cards}${body}</main>${adminTabbar("admin")}`;
     return;
   }
@@ -454,8 +456,9 @@ function vueEnsemble(m, D) {
     ${ob ? `<p class="small mt8" style="margin-bottom:0"><b>Objectif de la période :</b> ${esc(ob.titre)} <span class="xs muted">(→ ${fmtDate(ob.au, { day: "numeric", month: "short" })})</span></p>` : ""}</div>`;
   const profil = `<h2 class="sec">👤 Profil</h2><div class="card mb-grid">${champ("Âge", pr.age ? pr.age + " ans" : null)}${champ("Taille", pr.height ? pr.height + " cm" : null)}${champ("Poids", poids ? fr(poids, 1) + " kg" : null)}${champ("Niveau", NIVEAUX_L[pr.level] || pr.level)}${champ("Séances / sem.", pr.days)}${champ("Lieu", LIEUX_L[pr.place] || pr.place)}${champ("Discipline", pr.discipline)}${champ("Alimentation", pr.diet && pr.diet !== "all" && pr.diet !== "omni" ? pr.diet : null)}</div>`;
   const prog = `<h2 class="sec">📋 Programme</h2>${ns ? `<button class="card grad" style="width:100%;text-align:left;padding:12px 14px" data-a="go" data-r="member-prog" data-p="${esc(m.id)}"><div class="xs" style="opacity:.85">Semaine ${ns.week}/${ns.weeks} · ${esc(ns.phase)}</div><b style="display:block;font-size:17px">${esc(ns.p.name)}</b><div class="xs mt4" style="opacity:.9">Prochaine séance : ${esc(ns.title)} · ✏️ modifier</div></button>` : `<div class="card"><p class="small muted" style="margin:0">Pas de programme en cours. <button class="link" data-a="go" data-r="member-prog" data-p="${esc(m.id)}">En créer un</button></p></div>`}`;
+  const pg = mbr.settings?.progression ? `<h2 class="sec">📈 Plan de progression <button class="link xs" data-a="go" data-r="member-progression" data-p="${esc(m.id)}">✏️ modifier</button></h2>${resumeCoach(mbr.settings.progression, D)}` : "";
   const { nutri, seances } = regularite({ vw: mbr.vw || 0, act: "mb-vw", lien: "mb-tab" });
-  return hero + profil + prog + nutri + seances;
+  return hero + profil + prog + pg + nutri + seances;
 }
 function fileCards(m, D) {
   mbr.exNames = [...new Set([...(E.nextSession()?.p?.s || []).flatMap(x => (x[2] || []).map(r => r[0])), ...(D.workouts || []).slice(-20).flatMap(w => w.exercises.map(e => e.name))])].filter(Boolean).sort((a, b) => a.localeCompare(b, "fr"));
@@ -477,6 +480,8 @@ function fileCards(m, D) {
       : `<div class="card mt4"><p class="small muted" style="margin:0">Pas de programme en cours.</p></div>`}
     <div class="grid3 mt8"><button class="btn btn-line btn-sm" data-a="mb-zero">✨ De zéro</button><button class="btn btn-line btn-sm" data-a="mb-squel">🦴 8 patterns</button><button class="btn btn-line btn-sm" data-a="mb-assign">📋 Un modèle</button></div>
     ${prefsCard(D)}
+    <div class="row between mt16"><b class="lbl" style="margin:0">📈 Plan de progression</b><button class="link xs" data-a="go" data-r="member-progression" data-p="${esc(m.id)}">${st.progression ? "Modifier" : "+ Créer"}</button></div>
+    ${resumeCoach(st.progression, D)}
     <div class="row between mt16"><b class="lbl" style="margin:0">🏃 Cardio programmé</b><button class="link xs" data-a="mb-cardio">+ Programmer</button></div>
     ${(st.cardio || []).length ? `<div class="card mt4" style="padding:4px 8px">${st.cardio.map(c => `<div class="li" style="gap:8px"><button class="grow small" style="text-align:left" data-a="mb-cardio" data-id="${esc(c.id)}"><b>${esc(c.titre)}</b><br><span class="xs muted">${esc(CA.libQuand(c.quand))}${c.heure ? " · " + c.heure : ""} · ${CA.dureeTotale(c.blocs)} min${c.prog?.weeks ? ` · progression ${c.prog.weeks} sem.` : ""}</span></button><button class="icon-btn sm" data-a="mb-cardio-del" data-id="${esc(c.id)}" aria-label="Supprimer">${I.close}</button></div>`).join("")}</div>` : `<p class="xs muted mt4">Endurance, seuil, fractionné, Hyrox… avec un plan de progression : il le lance et l'app le guide bloc par bloc.</p>`}
     <div class="row between mt16"><b class="lbl" style="margin:0">Plan diète</b><span class="xs muted">${plan ? "1 actif" : t ? "calculé par l'app" : "aucun"}</span></div>
