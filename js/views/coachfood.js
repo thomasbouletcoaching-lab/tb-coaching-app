@@ -1,7 +1,7 @@
 // Plan alimentaire écrit par le coach : une semaine complète ou un seul jour, macros ajustables, déficit ou surplus par rapport à la maintenance du profil.
 // Le coach règle, pour chaque jour : l'écart en % (− déficit, + surplus), ou directement les kcal. Protéines et lipides en g/kg, glucides = le reste.
 import * as N from "../nutrition.js";
-import { withState } from "../store.js";
+import { withState, S, update } from "../store.js";
 import { sheet, closeSheet } from "../core.js";
 import { $app, esc, toast, routes, actions, forms, changes, header, R, go, isCoach, cloud, buzz, fr, num } from "../core.js";
 
@@ -23,6 +23,8 @@ const sumK = (ml) => (ml.items || []).reduce((a, x) => a + (x.kcal || 0), 0);
 export async function pullCoachFood(c) {
   const row = await c.coachFood();
   FOOD = row?.plan?.days ? row.plan : null;
+  // Copie dans l'état : le plan du coach devient l'objectif du journal (anneaux, moyennes, repas du jour)
+  if (JSON.stringify(S().coachPlan || null) !== JSON.stringify(FOOD)) update(st => { if (FOOD) st.coachPlan = FOOD; else delete st.coachPlan; });
 }
 // Ce que le coach a prévu pour aujourd'hui, ou null
 export function coachFoodToday(d = new Date()) {
@@ -51,7 +53,7 @@ routes["member-food"] = async () => {
     const md = await c.memberData(memberId).catch(() => null);
     const prof = md?.data?.profile;
     if (!prof) throw new Error("profil du client indisponible : il doit ouvrir l'app une fois à jour");
-    const T = withState(md.data, () => N.targets());
+    const T = withState(md.data, () => N.engineTargets());
     const weight = +prof.weight || 70;
     const saved = (await c.coachFoodGet(memberId).catch(() => null))?.plan || null;
     const pk = saved?.pk ?? +(T.prot / weight).toFixed(2);
@@ -113,7 +115,8 @@ forms["food-save"] = async () => {
     const m = dayMacros(FD.maintenance, FD.weight, FD.pk, FD.fk, d);
     return { n: d.n, on: !!d.on, adj: +d.adj || 0, kcal: m.kcal, p: m.p, c: m.c, f: m.f, note: (d.note || "").trim(), meals: d.meals || [] };
   });
-  try { const c = await cloud(); await c.coachFoodSet(FD.memberId, { pk: FD.pk, fk: FD.fk, maintenance: FD.maintenance, days }); buzz(); toast("Plan envoyé au client"); go("member", FD.memberId); }
+  try { const c = await cloud(); const plan = { pk: FD.pk, fk: FD.fk, maintenance: FD.maintenance, days }; await c.coachFoodSet(FD.memberId, plan);
+    (window.__coachFood = window.__coachFood || {})[FD.memberId] = plan; /* la fiche du client affiche tout de suite les nouveaux objectifs */ buzz(); toast("Plan envoyé au client"); go("member", FD.memberId); }
   catch (e) { toast("Envoi impossible : " + e.message); }
 };
 
