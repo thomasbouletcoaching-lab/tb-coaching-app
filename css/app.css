@@ -1011,3 +1011,9 @@ details.plis>summary::after{content:"▾";float:right;color:var(--soft)}details.
 .ssrow .ssdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ss);margin-right:6px;vertical-align:middle}
 .ssrow .ssl{color:var(--ss)}
 .ssrow{box-shadow:inset 3px 0 0 var(--ss);padding-left:8px}
+/* Plan de progression : une case par semaine du cycle (C78) */
+.pg-cycle{display:flex;gap:4px}
+.pg-cycle span{flex:1;height:10px;border-radius:4px;background:rgba(255,255,255,.28)}
+.pg-cycle span.re{background:rgba(255,255,255,.14);outline:1px dashed rgba(255,255,255,.6);outline-offset:-1px}
+.pg-cycle span.fait{background:rgba(255,255,255,.75)}
+.pg-cycle span.now{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.45)}

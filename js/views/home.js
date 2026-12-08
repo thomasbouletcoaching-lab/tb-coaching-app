@@ -1,4 +1,5 @@
 import { regularite } from "./regularite.js";
+import { objectifPas } from "../progression-etat.js";
 import { S, update, today } from "../store.js";
 import { alerteLigne } from "./douleur.js";
 import { verifierBadges } from "./trophees.js";
@@ -21,6 +22,7 @@ import { carteSociale } from "./social.js";
 import { pushStats } from "../sync.js";
 import { liveBanner } from "./live.js";
 import { coachFoodCard } from "./coachfood.js";
+import { progressionCard } from "./progression.js";
 import { agendaWeekView, agendaMonthView, agendaYearView } from "./agenda.js";
 // Jour de repos choisi (désactivé par défaut) ; jamais affiché quand une séance est prévue ce jour-là (décision C72)
 const seancePrevue = (d) => { const ag = E.agenda(d, d)[d]; return !!ag && !["rest", "away"].includes(ag.st); };
@@ -67,7 +69,7 @@ export function routineCard(d = today()) {
   const water = D.water || 0;
   return `<div class="card"><div class="row between"><div><div class="lbl">Ma routine du jour</div><div class="mt4"><b class="num" style="font-size:22px">${filled}/5</b> <span class="muted small">· 30 secondes</span></div></div><div class="dots">${last7.map(x => `<i class="${x ? "on" : ""}"></i>`).join("")}</div></div>
     <div class="rt mt12"><span class="em">⚖️</span><div class="grow"><b>Poids</b><div class="small muted">le matin, à jeun</div></div><input class="inp" inputmode="decimal" placeholder="kg" value="${D.weight ? String(D.weight).replace(".", ",") : ""}" data-c="routine" data-k="weight" data-d="${d}" aria-label="Poids en kg"></div>
-    <div class="rt"><span class="em">👣</span><div class="grow"><b>Pas</b><div class="small muted">objectif ${fr(S().profile?.stepsGoal || 8000)}</div></div><input class="inp" inputmode="numeric" placeholder="pas" value="${D.steps || ""}" data-c="routine" data-k="steps" data-d="${d}" aria-label="Nombre de pas"></div>
+    <div class="rt"><span class="em">👣</span><div class="grow"><b>Pas</b><div class="small muted">objectif ${fr(objectifPas(d))}</div></div><input class="inp" inputmode="numeric" placeholder="pas" value="${D.steps || ""}" data-c="routine" data-k="steps" data-d="${d}" aria-label="Nombre de pas"></div>
     <div class="rt"><span class="em">😴</span><div class="grow"><b>Sommeil</b><div class="small muted">nuit dernière</div></div><input class="inp" inputmode="decimal" placeholder="heures" value="${D.sleep ? String(D.sleep).replace(".", ",") : ""}" data-c="routine" data-k="sleep" data-d="${d}" aria-label="Heures de sommeil"></div>
     <div class="rt"><span class="em">💧</span><div class="grow"><b>Eau</b><div class="small muted">${fr(water * .25, 2)} L · objectif ${fr(WATER_GOAL * .25, 1)} L</div><div class="glasses">${Array.from({ length: Math.max(WATER_GOAL, water) }, (_, i) => `<i class="${i < water ? "on" : ""}"></i>`).join("")}</div></div><div class="water"><button data-a="water" data-v="-1" data-d="${d}" aria-label="Retirer un verre">−</button><b>${water}</b><button data-a="water" data-v="1" data-d="${d}" aria-label="Ajouter un verre">+</button></div></div>
     <div class="rt"><span class="em">🍽️</span><div class="grow"><b>Nutrition</b><div class="small muted">${foodN ? `${foodN} aliment${foodN > 1 ? "s" : ""} noté${foodN > 1 ? "s" : ""} · ${fr(N.dayTotals(d).kcal)} kcal` : "pas encore noté"}</div></div><button class="btn btn-line btn-sm" data-a="go" data-r="food">Noter</button></div>
@@ -234,7 +236,7 @@ actions["free-session"] = async () => {
 // Cartes de suivi en haut de l'accueil : défi en cours, bilan de la semaine (vendredi → dimanche), point de départ, régularité
 async function suiviCards() {
   if (isCoach()) return "";
-  const defi = defiOn(), out = [pushCard(), objectifCard(), coachMotCard(), revuesCard(), cardioDuJour(), defi ? await defiCard() : "", checkinCard(), echeancesCard()];
+  const defi = defiOn(), out = [pushCard(), objectifCard(), progressionCard(), coachMotCard(), revuesCard(), cardioDuJour(), defi ? await defiCard() : "", checkinCard(), echeancesCard()];
   out.push(criseCard(), feuCard(), revueCard(), monteeCard());
   if (!defi) out.push(anamneseCard());
   return out.join("");

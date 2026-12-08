@@ -3,6 +3,7 @@ import * as PO from "./portions.js";
 import { mifflinSexe } from "./genre.js";
 import { S, update, today } from "./store.js";
 import { ING as RING } from "./recipes.js";
+import { cibleDuJour } from "./progression-etat.js";
 
 let CQ = null, MODELS = null, MIC = null, OFFDB = null;
 export async function loadModels() { if (!MODELS) MODELS = await (await fetch("data/nutrition-models.json")).json(); return MODELS; }
@@ -157,7 +158,7 @@ export function pickModel(p) {
   if (p.goal === "restart") return "douce";
   return "prise";
 }
-export function targets(p = S().profile) {
+export function targets(p = S().profile, date = today()) {
   if (!p || !MODELS) return null;
   const m = MODELS.find(x => x.id === (p.nutritionModel || pickModel(p))) || MODELS[0];
   const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + mifflinSexe(p.sex);
@@ -165,7 +166,11 @@ export function targets(p = S().profile) {
   const kcal = Math.round((base * (1 + (m.adj || 0) / 100) + (S().planPrefs?.kcalAdj || 0)) / 10) * 10;
   const prot = Math.round((m.pk || 1.8) * p.weight), fat = Math.round((m.lk || .9) * p.weight);
   const carbs = Math.max(50, Math.round((kcal - prot * 4 - fat * 9) / 4));
-  return { model: m, kcal, prot, fat, carbs, maintenance: Math.round(base / 10) * 10, ex, bmr: Math.round(bmr) };
+  const res = { model: m, kcal, prot, fat, carbs, maintenance: Math.round(base / 10) * 10, ex, bmr: Math.round(bmr) };
+  // Plan de progression du coach (cycles, paliers de poids) : il fixe les calories du jour, et les macros s'il les donne
+  const pc = p === S().profile ? cibleDuJour(date, { protDefaut: prot, lipDefaut: fat }) : null;
+  if (pc && !pc.avant) return { ...res, kcal: pc.kcal, prot: pc.prot, fat: pc.lip, carbs: Math.max(50, pc.carbs ?? Math.round((pc.kcal - pc.prot * 4 - pc.lip * 9) / 4)), progression: pc };
+  return res;
 }
 
 // ---------- Ingrédients de base (valeurs moyennes Ciqual arrondies, pour 100 g, pesés cuits) ----------
@@ -350,7 +355,7 @@ export const cheatOn = (d) => (S().cheats || []).filter(c => c.d === d);
 const monthStart = (d) => d.slice(0, 8) + "01";
 const monthEnd = (d) => { const [y, m] = d.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
 export function dayTarget(date = today()) {
-  const t = targets(); if (!t) return null;
+  const t = targets(S().profile, date); if (!t) return null;
   let kcal = t.kcal; const notes = [];
   const W = weekType();
   if (W.mode === "trainrest" && W.pct) {
