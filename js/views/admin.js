@@ -286,7 +286,7 @@ let LIVE_LIST = [];
 // Séances en direct en cours chez les clients : le coach les ouvre et voit ce qui se remplit
 function liveNowBlock() {
   const have = new Set(LIVE_LIST.map(r => r.user_id));
-  (A.members || []).forEach(m => { const s = A.sums[m.id]; if (!have.has(m.id) && s?.inProgress && s.today === today()) LIVE_LIST.push({ user_id: m.id, state: { title: s.inProgress.title, session: { exercises: [] }, snap: s.inProgress.done }, updated_at: null }); });
+  (A.members || []).forEach(m => { const s = A.sums[m.id]; if (!have.has(m.id) && s?.inProgress && s.today === today() && !(s.lastWorkout?.end && s.lastWorkout.end >= s.inProgress.start)) LIVE_LIST.push({ user_id: m.id, state: { title: s.inProgress.title, session: { exercises: [] }, snap: s.inProgress.done }, updated_at: null }); });
   if (!LIVE_LIST.length) return "";
   return `<div class="card mt12" style="box-shadow:0 0 0 2px var(--red) inset"><div class="lbl">🔴 Séances en direct</div><div class="list mt8">${LIVE_LIST.map(r => {
     const m = (A.members || []).find(x => x.id === r.user_id), exs = r.state.session?.exercises || r.state.exercises || [], done = r.state.snap ?? exs.flatMap(e => e.sets || []).filter(x => x.done).length, tot = exs.flatMap(e => e.sets || []).filter(x => x.type !== "W").length, tt = r.state.snap != null ? `${done} séries faites` : `${done}/${tot} séries`;
@@ -300,7 +300,7 @@ routes["admin-today"] = async () => {
   // Séance terminée par le client sur son téléphone : sa copie serveur n'a plus de séance en cours et est plus récente → on la retire (et on la clôt)
   LIVE_LIST = LIVE_LIST.filter(r => {
     const s = A.sums?.[r.user_id], at = A.snapAt?.[r.user_id];
-    if (s && at && !s.inProgress && new Date(at) > new Date(r.updated_at) && Date.now() - new Date(r.updated_at) > 3 * 60000) {
+    if (r.state?.by !== "coach" && s && at && !s.inProgress && new Date(at) > new Date(r.updated_at) && Date.now() - new Date(r.updated_at) > 3 * 60000) {
       cloud().then(c => c.liveSet(r.user_id, { ...r.state, ended: true, endedAt: new Date().toISOString() })).catch(() => { });
       return false;
     }
