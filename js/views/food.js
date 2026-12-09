@@ -116,6 +116,24 @@ routes.food = async () => {
 };
 actions["food-mode"] = (b, d) => { mode = d.v; R.param = null; history.replaceState(null, "", "#/food" + (d.v === "journal" ? "" : "/" + d.v)); rerender(false); window.scrollTo(0, 0); };
 actions["food-tab"] = (b, d) => { if (d.v === "learn") { mode = "savoir"; return rerender(false); } tab = d.v; mode = "journal"; R.param = d.v; history.replaceState(null, "", "#/food/" + d.v); rerender(false); window.scrollTo(0, 0); };
+// Saisi sur le mauvais jour : tout le carnet du jour affiché passe à la date choisie (fusionné avec ce qui s'y trouve déjà)
+actions["food-move"] = () => {
+  const d = D(), n = N.dayLog(d).length;
+  sheet(`<h2 class="h2">📅 Déplacer ce jour</h2><p class="small muted">Les ${n} aliment${n > 1 ? "s" : ""} notés le <b>${esc(fmtDate(d, { weekday: "long", day: "numeric", month: "long" }))}</b> iront à la date choisie, avec l'eau du jour.</p>
+    <label class="field mt12"><span>Nouvelle date</span><input id="fm-to" type="date" max="${MAXF()}" value="${addDays(today(), -1)}"></label>
+    <button class="btn btn-red mt12" style="width:100%" data-a="food-move-go" data-d="${d}">Déplacer</button>`);
+};
+actions["food-move-go"] = (b, d) => {
+  const to = document.getElementById("fm-to")?.value, from = d.d;
+  if (!to || to === from) return toast("Choisis une autre date.");
+  update(st => {
+    const l = st.food[from] || [];
+    st.food[to] = [...(st.food[to] || []), ...l]; delete st.food[from];
+    const w = st.daily?.[from]?.water;
+    if (w) { st.daily[to] = { ...(st.daily[to] || {}), water: (st.daily[to]?.water || 0) + w }; st.daily[from] = { ...st.daily[from], water: 0 }; }
+  });
+  day = to === today() ? null : to; closeSheet(); toast(`Déplacé au ${fmtDate(to, { weekday: "long", day: "numeric", month: "long" })} ✓`); rerender();
+};
 actions["food-day"] = (b, d) => { const n = addDays(D(), +d.v); if (n > MAXF()) return; day = n === today() ? null : n; rerender(); };
 
 // ---------- Explorer : programmes alimentaires et recettes ----------
@@ -284,6 +302,7 @@ function journalBody(t) {
   const d = D(), log = N.dayLog(d), water = S().daily[d]?.water || 0;
   const fs = EN.fastState();
   return `${weekStrip(d)}
+    ${log.length ? `<button class="btn btn-ghost btn-sm mt8" data-a="food-move">📅 Mauvais jour ? Déplacer ce jour</button>` : ""}
     <div class="card mt8">${leftHead(d)}${caloriesCard(d)}</div>
     ${nutriLevel() === "simple" ? "" : microPeek(d)}
     ${nutriLevel() === "complet" ? nutriCard(d) : ""}
