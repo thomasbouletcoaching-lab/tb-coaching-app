@@ -300,7 +300,11 @@ routes["admin-today"] = async () => {
   // Séance terminée par le client sur son téléphone : sa copie serveur n'a plus de séance en cours et est plus récente → on la retire (et on la clôt)
   LIVE_LIST = LIVE_LIST.filter(r => {
     const s = A.sums?.[r.user_id], at = A.snapAt?.[r.user_id];
-    if (r.state?.by !== "coach" && s && at && !s.inProgress && new Date(at) > new Date(r.updated_at) && Date.now() - new Date(r.updated_at) > 3 * 60000) {
+    const lw = s?.lastWorkout?.end, st0 = r.state?.session?.start;
+    const termineParClient = r.state?.by !== "coach" && s && at && !s.inProgress && new Date(at) > new Date(r.updated_at) && Date.now() - new Date(r.updated_at) > 3 * 60000;
+    const dejaEnregistree = lw && st0 && lw >= st0; // la séance est déjà dans le carnet : plus rien « en direct », même remplie par le coach
+    const oubliee = Date.now() - new Date(r.updated_at) > 8 * 3600000; // aucune activité depuis 8 h
+    if (termineParClient || dejaEnregistree || oubliee) {
       cloud().then(c => c.liveSet(r.user_id, { ...r.state, ended: true, endedAt: new Date().toISOString() })).catch(() => { });
       return false;
     }
