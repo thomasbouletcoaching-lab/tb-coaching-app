@@ -29,6 +29,9 @@ async function load(force = false) {
     A.store = { todo: st.todo?.items || [], biz: st.biz || BIZ0(), notes: st.notes || {}, handled: st.handled || {}, dismiss: st.dismiss || {}, events: st.events?.items || [], tags: st.tags || {}, seances: st.seances?.items || [], pins: st.pins || { ids: [] }, msgprefs: st.msgprefs || { archived: {}, muted: {}, rappels: {}, calme: null }, automsg: st.automsg || {}, cal: st.cal || {} };
     A.store.biz.payments = A.store.biz.payments || []; A.store.biz.cycles = A.store.biz.cycles || []; A.store.biz.settings = A.store.biz.settings || {};
     A.invites = await c.invites().catch(() => []);
+    // Horaires réguliers de chaque client (jour de la semaine → heure, durée, avec moi) : ils se répètent chaque semaine dans l'agenda
+    const regs = await Promise.all(A.members.filter(m => !m.is_coach).map(m => c.regularGet(m.id).then(l => [m.id, l]).catch(() => [m.id, []])));
+    A.reg = Object.fromEntries(regs.map(([id, l]) => [id, Object.fromEntries((l || []).map(r => [r.dow, { time: r.time ? String(r.time).slice(0, 5) : null, dur: +r.duree || 60, avec: !!r.avec }]))]));
     window.__members = ms; A.at = Date.now(); A.err = null;
     adminBadges.msgs = A.members.reduce((a, m) => a + (A.threads[m.id]?.unread || 0), 0);
   } catch (e) { A.err = e.message; }
@@ -1064,8 +1067,9 @@ actions["pre-mdp"] = async (b, d) => {
 const H0 = 6, H1 = 23, PX = 52; // heures affichées, pixels par heure
 const calKey = (m, d) => m + "|" + d;
 const calOv = (m, d) => A.slots?.[calKey(m, d)] || A.store.cal?.[calKey(m, d)] || null; // le créneau enregistré chez le client prime sur l'ancien carnet
+const calReg = (m, d) => A.reg?.[m]?.[E.dowOf(d)] || null; // horaire régulier du client pour ce jour de la semaine
 function calItems(d) {
-  const out = agendaRows(d).filter(r => !r.me).map(r => { const o = calOv(r.m.id, d) || {}; return { k: "s", m: r.m, d, a: r.a, ip: r.ip, time: o.time || r.a.time || null, dur: +(o.dur || r.a.dur || 60), avec: o.avec ?? !!r.a.coach, name: r.name, st: r.ip ? "ip" : r.a.st }; });
+  const out = agendaRows(d).filter(r => !r.me).map(r => { const o = calOv(r.m.id, d) || {}, g = calReg(r.m.id, d) || {}; return { k: "s", m: r.m, d, a: r.a, ip: r.ip, time: o.time || r.a.time || g.time || null, dur: +(o.dur || r.a.dur || g.dur || 60), avec: o.avec ?? (r.a.coach || g.avec || false), reg: !!g.time, name: r.name, st: r.ip ? "ip" : r.a.st }; });
   // Ce que j'ai programmé à un client apparaît même si son résumé n'est pas à jour
   (A.members || []).filter(m => !m.is_coach && !out.some(x => x.k === "s" && x.m.id === m.id)).forEach(m => { const o = calOv(m.id, d); if (o?.time) out.push({ k: "s", m, d, a: { title: "Séance" }, ip: false, time: o.time, dur: +(o.dur || 60), avec: !!o.avec, name: first(m), st: "planned" }); });
   (A.store.events || []).filter(e => e.d === d).forEach(e => { const [, lab, col] = evType(e.type), m = (A.members || []).find(x => x.id === e.member); out.push({ k: "e", e, d, time: e.time, dur: +(e.dur || 60), col, name: e.title + (m ? " · " + first(m) : ""), lab }); });
@@ -1132,7 +1136,8 @@ actions["cal-s"] = (b, d) => {
       <div class="seg2"><label><input type="radio" name="avec" value="1" ${it.avec ? "checked" : ""}><span>🤝 Avec moi</span></label><label><input type="radio" name="avec" value="0" ${it.avec ? "" : "checked"}><span>🏃 En autonomie</span></label></div>
       <div class="grid2 mt8"><label class="field"><span>Jour</span><input type="date" name="to" value="${esc(d.d)}" required></label><label class="field"><span>Heure</span><input type="time" name="time" value="${esc(it.time || "")}"></label></div>
       <label class="field mt8"><span>Durée</span><select name="dur">${[30, 45, 60, 75, 90, 120].map(x => `<option value="${x}" ${x === it.dur ? "selected" : ""}>${x} min</option>`).join("")}</select></label>
-      <p class="xs muted">L'heure et « avec Thomas » apparaissent dans son agenda à lui aussi.</p>
+      <label class="small mt8" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="rep" ${it.reg ? "checked" : ""}> 🔁 Chaque ${esc(E.DAY_NAMES[E.dowOf(d.d)].toLowerCase())} à cette heure</label>
+      <p class="xs muted">L'heure et « avec Thomas » apparaissent dans son agenda à lui aussi. Cochée, la case répète ce créneau toutes les semaines.</p>
       <button class="btn btn-red mt8">Enregistrer</button></form>
     <div class="row mt8" style="gap:8px"><button class="btn btn-line grow" data-a="go" data-r="member" data-p="${m.id}">Fiche</button>${it.st === "ip" ? `<button class="btn btn-line grow" data-a="go" data-r="live" data-p="${m.id}">Direct</button>` : ""}</div>`);
 };
@@ -1142,5 +1147,8 @@ forms["cal-s"] = async (v, f) => {
   A.store.cal[calKey(mId, to)] = { time: v.time || null, dur: +v.dur || 60, avec }; A.slots = { ...(A.slots || {}), [calKey(mId, to)]: A.store.cal[calKey(mId, to)] };
   if (to !== d0) { const s = A.sums[mId]; const a = s?.agenda?.find(x => x.d === d0); if (a) a.d = to; }
   closeSheet(); UI.calDay = to === today() ? null : to; rerender();
-  try { const c = await cloud(); await c.coachSlotSet(mId, d0, to, v.time || null, avec, +v.dur || 60); await saveStore("cal"); toast(avec ? (to >= today() ? `🤝 Séance avec toi : ${first(A.members.find(x => x.id === mId) || {})} est prévenu(e)` : "🤝 Séance faite avec toi, enregistrée") : "Séance en autonomie enregistrée"); } catch (e) { toast("Enregistrement impossible : " + e.message); }
+  const rep = !!v.rep, dow = E.dowOf(to), avait = !!A.reg?.[mId]?.[dow]?.time;
+  if (rep && v.time || avait && !rep) { A.reg = { ...(A.reg || {}) }; A.reg[mId] = { ...(A.reg[mId] || {}) }; if (rep) A.reg[mId][dow] = { time: v.time, dur: +v.dur || 60, avec }; else delete A.reg[mId][dow]; rerender(); }
+  try { const c = await cloud(); await c.coachSlotSet(mId, d0, to, v.time || null, avec, +v.dur || 60); await saveStore("cal");
+    if (rep && v.time || avait && !rep) { const days = Object.entries(A.reg[mId]).filter(([, r]) => r.time).map(([k, r]) => ({ dow: +k, time: r.time, duree: r.dur, avec: r.avec })); await c.regularSet(mId, days, true); if (rep) return toast(`🔁 Chaque ${E.DAY_NAMES[dow].toLowerCase()} à ${v.time} : c'est dans son agenda`); } toast(avec ? (to >= today() ? `🤝 Séance avec toi : ${first(A.members.find(x => x.id === mId) || {})} est prévenu(e)` : "🤝 Séance faite avec toi, enregistrée") : "Séance en autonomie enregistrée"); } catch (e) { toast("Enregistrement impossible : " + e.message); }
 };
