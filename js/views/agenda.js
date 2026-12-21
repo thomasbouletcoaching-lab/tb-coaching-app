@@ -136,7 +136,7 @@ function weekPlanSheet() {
 }
 changes["wk-on"] = (el) => el.closest(".wkrow").classList.toggle("on", el.checked);
 forms["week-plan"] = (v) => {
-  const days = E.DAY_NAMES.map((_, i) => ({ on: !!v["on" + i], time: v["time" + i] || null, dur: +v["dur" + i] || 60, place: (v["place" + i] || "").trim() || null }));
+  const days = E.DAY_NAMES.map((_, i) => ({ on: !!v["on" + i], time: v["time" + i] || null, dur: +v["dur" + i] || 60, place: (v["place" + i] || "").trim() || null, ...(E.schedule()?.days?.[i]?.coach ? { coach: true } : {}) }));
   if (!days.some(d => d.on)) return toast("Coche au moins un jour.");
   update(st => st.schedule = { days });
   closeSheet(); toast("Semaine type enregistrée"); rerender();

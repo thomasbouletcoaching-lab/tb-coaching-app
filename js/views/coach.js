@@ -721,7 +721,15 @@ actions["mb-reg"] = async () => {
 };
 forms["mb-reg"] = async (v) => {
   const days = [0, 1, 2, 3, 4, 5, 6].filter(i => v["on" + i]).map(i => ({ dow: i, time: v["time" + i] || "", duree: +v["dur" + i] || 60, avec: v["avec" + i] === "1" }));
-  try { const c = await cloud(); await c.regularSet(mbr.id, days, !!v.notif); closeSheet(); toast(days.length ? "Horaires réguliers enregistrés ✓" : "Horaires supprimés"); actions["adm-refresh"]?.(); }
+  try { const c = await cloud(); await c.regularSet(mbr.id, days, !!v.notif);
+    // Aussi dans sa semaine type : ces horaires reviennent chaque semaine, sans limite de durée
+    if (days.length && mbr.data?.data && await saisieStart(mbr.id, mbrName(), mbr.data.data)) {
+      try { const st = S(), p = E.program(st.plan?.programId);
+        if (p) { const wk = (E.schedule()?.days || E.DAY_NAMES.map((_, i) => ({ on: !!p.days?.[i], time: null, dur: st.profile?.sessionMin || 60, place: null }))).map(x => ({ ...x }));
+          days.forEach(r => { if (wk[r.dow].on) wk[r.dow] = { ...wk[r.dow], time: r.time || wk[r.dow].time, dur: r.duree, coach: r.avec }; });
+          update(x => { x.schedule = { ...(x.schedule || {}), days: wk }; }); mbr.data.data = { ...mbr.data.data, schedule: { days: wk } }; } }
+      finally { await saisieStop(); } }
+    closeSheet(); toast(days.length ? "Horaires réguliers enregistrés ✓" : "Horaires supprimés"); actions["adm-refresh"]?.(); }
   catch (e) { toast("Enregistrement impossible : " + e.message); }
 };
 actions["mb-reg-del"] = async () => { try { const c = await cloud(); await c.regularSet(mbr.id, [], false); closeSheet(); toast("Horaires réguliers supprimés"); actions["adm-refresh"]?.(); } catch (e) { toast("Suppression impossible : " + e.message); } };

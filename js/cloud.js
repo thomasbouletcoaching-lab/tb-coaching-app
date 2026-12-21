@@ -310,6 +310,7 @@ export async function rdvNotif(memberId, titre, d, time) { const { error } = awa
 export async function regularGet(memberId) { const { data, error } = await sb.rpc("cxs_regular_get", { p_uid: memberId }); if (error) throw error; return data || []; }
 export async function regularSet(memberId, days, notify = true) { const { error } = await sb.rpc("cxs_regular_set", { p_uid: memberId, p_days: days, p_notify: notify }); if (error) throw error; }
 export async function questionHeure(memberId, d, titre) { const { error } = await sb.rpc("cxs_question_heure", { p_uid: memberId, p_d: d, p_titre: titre || "" }); if (error) throw error; }
+export async function coachSlotsDel(memberId, origDs) { if (!origDs.length) return; const { error } = await sb.from("cxs_coach_slots").delete().eq("user_id", memberId).in("orig_d", origDs); if (error) throw error; }
 export async function coachSlotSet(memberId, origD, newD, newTime, avec = null, duree = null) {
   const row = { user_id: memberId, orig_d: origD, new_d: newD, new_time: newTime || null, updated_at: new Date().toISOString() };
   if (avec != null) row.avec_coach = !!avec; if (duree) row.duree = +duree;

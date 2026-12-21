@@ -1,7 +1,8 @@
 // Espace coach (administrateur) : Mes clients, Messages, Business, Abonnés, Base de données.
 // Présentation reprise de TB my Coach.
 import { videosEnAttente, blocAdmin } from "./video-canal.js";
-import { S, update, today } from "../store.js";
+import { S, update, today, withState } from "../store.js";
+import { saisieStart, saisieStop } from "../saisie.js";
 import * as E from "../engine.js";
 import * as N from "../nutrition.js";
 import * as RC from "../recipes.js";
@@ -25,7 +26,7 @@ async function load(force = false) {
   try {
     await (c.currentSession().then(u => u || c.ensureSession()));
     const [ms, sums, th, st, nut, slots] = await Promise.all([c.members(), c.allSummaries().catch(() => []), c.lastMessages().catch(() => ({})), c.storeGet(["todo", "biz", "notes", "handled", "dismiss", "events", "tags", "seances", "pins", "cal", "msgprefs", "automsg"]).catch(() => ({})), c.nutriRecent(7).catch(() => []), c.coachSlotsTous?.(addDays(today(), -62)).catch(() => []) || []]);
-    A.slots = Object.fromEntries((slots || []).map(x => [x.user_id + "|" + x.new_d, { time: x.new_time || null, dur: x.duree || 60, avec: !!x.avec_coach }])); A.members = ms.filter(m => m.name || m.email || th[m.id]); A.sums = Object.fromEntries(sums.map(x => [x.user_id, x.summary || {}])); A.snapAt = Object.fromEntries(sums.map(x => [x.user_id, x.updated_at])); A.threads = th; window.__threads = th; A.nutri = {}; (nut || []).forEach(r => { (A.nutri[r.user_id] = A.nutri[r.user_id] || []).push(r); });
+    A.slots = Object.fromEntries((slots || []).map(x => [x.user_id + "|" + x.new_d, { time: x.new_time || null, dur: x.duree || 60, avec: !!x.avec_coach }])); A.rows = slots || []; A.orig = Object.fromEntries(A.rows.map(x => [x.user_id + "|" + x.new_d, x.orig_d])); A.mv = Object.fromEntries(A.rows.filter(x => x.orig_d !== x.new_d).map(x => [x.user_id + "|" + x.orig_d, x.new_d])); A.members = ms.filter(m => m.name || m.email || th[m.id]); A.sums = Object.fromEntries(sums.map(x => [x.user_id, x.summary || {}])); A.snapAt = Object.fromEntries(sums.map(x => [x.user_id, x.updated_at])); A.threads = th; window.__threads = th; A.nutri = {}; (nut || []).forEach(r => { (A.nutri[r.user_id] = A.nutri[r.user_id] || []).push(r); });
     A.store = { todo: st.todo?.items || [], biz: st.biz || BIZ0(), notes: st.notes || {}, handled: st.handled || {}, dismiss: st.dismiss || {}, events: st.events?.items || [], tags: st.tags || {}, seances: st.seances?.items || [], pins: st.pins || { ids: [] }, msgprefs: st.msgprefs || { archived: {}, muted: {}, rappels: {}, calme: null }, automsg: st.automsg || {}, cal: st.cal || {} };
     A.store.biz.payments = A.store.biz.payments || []; A.store.biz.cycles = A.store.biz.cycles || []; A.store.biz.settings = A.store.biz.settings || {};
     A.invites = await c.invites().catch(() => []);
@@ -1069,9 +1070,11 @@ const calKey = (m, d) => m + "|" + d;
 const calOv = (m, d) => A.slots?.[calKey(m, d)] || A.store.cal?.[calKey(m, d)] || null; // le créneau enregistré chez le client prime sur l'ancien carnet
 const calReg = (m, d) => A.reg?.[m]?.[E.dowOf(d)] || null; // horaire régulier du client pour ce jour de la semaine
 function calItems(d) {
-  const out = agendaRows(d).filter(r => !r.me).map(r => { const o = calOv(r.m.id, d) || {}, g = calReg(r.m.id, d) || {}; return { k: "s", m: r.m, d, a: r.a, ip: r.ip, time: o.time || r.a.time || g.time || null, dur: +(o.dur || r.a.dur || g.dur || 60), avec: o.avec ?? (r.a.coach || g.avec || false), reg: !!g.time, name: r.name, st: r.ip ? "ip" : r.a.st }; });
+  const out = agendaRows(d).filter(r => !r.me && !(r.a.st !== "done" && A.mv?.[calKey(r.m.id, d)] && A.mv[calKey(r.m.id, d)] !== d)).map(r => { const o = calOv(r.m.id, d) || {}, g = calReg(r.m.id, d) || {}; return { k: "s", m: r.m, d, a: r.a, ip: r.ip, time: o.time || r.a.time || g.time || null, dur: +(o.dur || r.a.dur || g.dur || 60), avec: o.avec ?? (r.a.coach || g.avec || false), reg: !!g.time, name: r.name, st: r.ip ? "ip" : r.a.st }; });
   // Ce que j'ai programmé à un client apparaît même si son résumé n'est pas à jour
-  (A.members || []).filter(m => !m.is_coach && !out.some(x => x.k === "s" && x.m.id === m.id)).forEach(m => { const o = calOv(m.id, d); if (o?.time) out.push({ k: "s", m, d, a: { title: "Séance" }, ip: false, time: o.time, dur: +(o.dur || 60), avec: !!o.avec, name: first(m), st: "planned" }); });
+  (A.members || []).filter(m => !m.is_coach && !out.some(x => x.k === "s" && x.m.id === m.id)).forEach(m => { const o = calOv(m.id, d), ag = A.sums[m.id]?.agenda || [], o0 = A.orig?.[calKey(m.id, d)] || d;
+    // Seulement si son agenda ne dit pas déjà qu'il n'y a rien ce jour-là (jour d'origine couvert par son résumé, sans séance)
+    if (o0 === d && ag.length && d >= ag[0].d && d <= ag.at(-1).d) return; if (o?.time) out.push({ k: "s", m, d, a: { title: "Séance" }, ip: false, time: o.time, dur: +(o.dur || 60), avec: !!o.avec, name: first(m), st: "planned" }); });
   (A.store.events || []).filter(e => e.d === d).forEach(e => { const [, lab, col] = evType(e.type), m = (A.members || []).find(x => x.id === e.member); out.push({ k: "e", e, d, time: e.time, dur: +(e.dur || 60), col, name: e.title + (m ? " · " + first(m) : ""), lab }); });
   return out.sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
 }
@@ -1128,27 +1131,91 @@ actions["cal-vide"] = (b, d, e) => { if (e.target.closest(".cblk,.cchip")) retur
 actions["cal-ev"] = (b, d) => { const e = (A.store.events || []).find(x => x.id === +d.id); if (!e) return; const [, lab, col] = evType(e.type), m = (A.members || []).find(x => x.id === e.member);
   sheet(`<h2 class="h2">${esc(e.title)}</h2><p class="small"><span style="color:${col}">■</span> ${esc(lab)} · ${fmtDate(e.d, { weekday: "long", day: "numeric", month: "long" })} · ${e.time}${e.dur ? ` · ${e.dur} min` : ""}${m ? `<br>Avec ${esc(first(m))}` : ""}</p>
     <div class="row mt12" style="gap:8px">${m ? `<button class="btn btn-line grow" data-a="go" data-r="member" data-p="${m.id}">Fiche</button>` : ""}<button class="btn btn-line grow" style="color:var(--red)" data-a="ev-del" data-id="${e.id}">Supprimer</button></div>`); };
-// Séance d'un client : avec moi (heure partagée dans son agenda) ou en autonomie
+// Séance d'un client : avec moi ou en autonomie, cette fois seulement ou chaque semaine (sa semaine type), et quelle séance ce jour-là
+const MD = {}; // données complètes des clients ouverts depuis l'agenda (pour sa semaine type et ses séances)
+async function donneesClient(id, force = false) {
+  if (!force && MD[id]) return MD[id];
+  await E.loadPrograms().catch(() => { });
+  const c = await cloud(), r = await c.memberData(id); MD[id] = r?.data || null; if (r?.summary) A.sums[id] = r.summary; return MD[id];
+}
+// Jour d'origine d'une séance affichée (une séance déjà déplacée garde son jour de départ)
+const origDe = (mId, d, D) => Object.keys(D?.moves || {}).find(o => o !== d && D.moves[o] === d) || A.orig?.[calKey(mId, d)] || d;
+// Travaille sur les données du client comme une saisie : envoyé au serveur, appliqué sur son téléphone, son agenda recalculé
+async function chezLeClient(mId, fn) {
+  const m = A.members.find(x => x.id === mId) || {}, D = await donneesClient(mId); if (!D) throw new Error("ses données ne sont pas encore arrivées");
+  if (!(await saisieStart(mId, first(m), D))) throw new Error("une saisie est déjà en cours");
+  let res; try { res = fn(); const { me, ...copie } = S(); MD[mId] = JSON.parse(JSON.stringify(copie)); } finally { await saisieStop(); }
+  try { const c = await cloud(), r = await c.memberData(mId); if (r?.summary) A.sums[mId] = r.summary; } catch { }
+  return res;
+}
 actions["cal-s"] = (b, d) => {
   const m = A.members.find(x => x.id === d.m), it = calItems(d.d).find(x => x.k === "s" && x.m.id === d.m); if (!m || !it) return;
+  const jour = E.DAY_NAMES[E.dowOf(d.d)].toLowerCase(), futur = d.d >= today() && it.st !== "done";
   sheet(`<h2 class="h2">${esc(first(m))} · ${esc(it.a.title || "Séance")}</h2><p class="small muted">${fmtDate(d.d, { weekday: "long", day: "numeric", month: "long" })} · ${({ done: "✅ faite", missed: "❌ loupée", ip: "⏱️ en cours", planned: "prévue" })[it.st] || ""}</p>
     <form data-f="cal-s" data-m="${esc(d.m)}" data-d="${esc(d.d)}" class="mt12">
       <div class="seg2"><label><input type="radio" name="avec" value="1" ${it.avec ? "checked" : ""}><span>🤝 Avec moi</span></label><label><input type="radio" name="avec" value="0" ${it.avec ? "" : "checked"}><span>🏃 En autonomie</span></label></div>
       <div class="grid2 mt8"><label class="field"><span>Jour</span><input type="date" name="to" value="${esc(d.d)}" required></label><label class="field"><span>Heure</span><input type="time" name="time" value="${esc(it.time || "")}"></label></div>
       <label class="field mt8"><span>Durée</span><select name="dur">${[30, 45, 60, 75, 90, 120].map(x => `<option value="${x}" ${x === it.dur ? "selected" : ""}>${x} min</option>`).join("")}</select></label>
-      <label class="small mt8" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="rep" ${it.reg ? "checked" : ""}> 🔁 Chaque ${esc(E.DAY_NAMES[E.dowOf(d.d)].toLowerCase())} à cette heure</label>
-      <p class="xs muted">L'heure et « avec Thomas » apparaissent dans son agenda à lui aussi. Cochée, la case répète ce créneau toutes les semaines.</p>
+      ${futur ? `<div class="seg2 mt8"><label><input type="radio" name="portee" value="une" checked><span>Cette séance uniquement</span></label><label><input type="radio" name="portee" value="suite"><span>🔁 Celle-ci et les suivantes</span></label></div>
+      <p class="xs muted mt4">« Uniquement » : sa semaine habituelle ne bouge pas. « Et les suivantes » : change son créneau habituel du ${esc(jour)} (jour, heure, durée, avec toi ou non), chaque semaine.</p>` : ""}
       <button class="btn btn-red mt8">Enregistrer</button></form>
+    ${futur ? `<div id="cal-ech" class="mt12"><p class="xs muted">Chargement des séances de son programme…</p></div>` : ""}
     <div class="row mt8" style="gap:8px"><button class="btn btn-line grow" data-a="go" data-r="member" data-p="${m.id}">Fiche</button>${it.st === "ip" ? `<button class="btn btn-line grow" data-a="go" data-r="live" data-p="${m.id}">Direct</button>` : ""}</div>`);
+  // Changer la séance faite ce jour-là, sans toucher au créneau
+  if (futur) donneesClient(d.m).then(D => { const el = document.getElementById("cal-ech"); if (!el) return;
+    const h = D ? withState(D, () => { const ns = E.nextSession(), p = ns?.p, a = E.agenda(d.d, d.d)[d.d]; if (!p || p.s.length < 2 || !a) return "";
+      return `<b class="small">Séance faite ce jour-là</b><div class="chips wrap mt4">${p.s.map((x, i) => `<button class="chip ${a.idx === i ? "on" : ""}" data-a="cal-ech" data-m="${esc(d.m)}" data-v="${esc(d.d)}" data-i="${i}">${esc(x[0])}</button>`).join("")}</div><p class="xs muted mt4">Même jour, même heure : la séance prévue ce jour-là prend la place de celle choisie dans la semaine.</p>`; }) : "";
+    el.innerHTML = h; }).catch(() => { const el = document.getElementById("cal-ech"); if (el) el.innerHTML = ""; });
+};
+actions["cal-ech"] = async (b, d) => {
+  try { const nom = await chezLeClient(d.m, () => { E.echanger(d.v, +d.i); return E.nextSession()?.p.s[+d.i]?.[0]; });
+    closeSheet(); toast(`${fmtDate(d.v, { weekday: "long" })} : ${nom || "séance"} · c'est dans son agenda`); rerender(); }
+  catch (e) { toast("Changement impossible : " + e.message); }
 };
 forms["cal-s"] = async (v, f) => {
-  const mId = f.dataset.m, d0 = f.dataset.d, to = v.to || d0, avec = v.avec === "1";
+  const mId = f.dataset.m, d0 = f.dataset.d, to = v.to || d0, avec = v.avec === "1", time = v.time || null, dur = +v.dur || 60, nom = first(A.members.find(x => x.id === mId) || {});
+  if (v.portee === "suite") return recurrence(mId, d0, to, time, dur, avec, nom);
+  const orig = origDe(mId, d0, MD[mId]);
   A.store.cal = { ...(A.store.cal || {}) }; delete A.store.cal[calKey(mId, d0)];
-  A.store.cal[calKey(mId, to)] = { time: v.time || null, dur: +v.dur || 60, avec }; A.slots = { ...(A.slots || {}), [calKey(mId, to)]: A.store.cal[calKey(mId, to)] };
-  if (to !== d0) { const s = A.sums[mId]; const a = s?.agenda?.find(x => x.d === d0); if (a) a.d = to; }
+  A.store.cal[calKey(mId, to)] = { time, dur, avec }; A.slots = { ...(A.slots || {}), [calKey(mId, to)]: A.store.cal[calKey(mId, to)] };
+  if (to !== d0) { const s = A.sums[mId]; const a = s?.agenda?.find(x => x.d === d0); if (a) a.d = to; delete A.slots[calKey(mId, d0)]; }
+  A.orig = { ...(A.orig || {}), [calKey(mId, to)]: orig }; if (to !== orig) A.mv = { ...(A.mv || {}), [calKey(mId, orig)]: to };
   closeSheet(); UI.calDay = to === today() ? null : to; rerender();
-  const rep = !!v.rep, dow = E.dowOf(to), avait = !!A.reg?.[mId]?.[dow]?.time;
-  if (rep && v.time || avait && !rep) { A.reg = { ...(A.reg || {}) }; A.reg[mId] = { ...(A.reg[mId] || {}) }; if (rep) A.reg[mId][dow] = { time: v.time, dur: +v.dur || 60, avec }; else delete A.reg[mId][dow]; rerender(); }
-  try { const c = await cloud(); await c.coachSlotSet(mId, d0, to, v.time || null, avec, +v.dur || 60); await saveStore("cal");
-    if (rep && v.time || avait && !rep) { const days = Object.entries(A.reg[mId]).filter(([, r]) => r.time).map(([k, r]) => ({ dow: +k, time: r.time, duree: r.dur, avec: r.avec })); await c.regularSet(mId, days, true); if (rep) return toast(`🔁 Chaque ${E.DAY_NAMES[dow].toLowerCase()} à ${v.time} : c'est dans son agenda`); } toast(avec ? (to >= today() ? `🤝 Séance avec toi : ${first(A.members.find(x => x.id === mId) || {})} est prévenu(e)` : "🤝 Séance faite avec toi, enregistrée") : "Séance en autonomie enregistrée"); } catch (e) { toast("Enregistrement impossible : " + e.message); }
+  try { const c = await cloud(); await c.coachSlotSet(mId, orig, to, time, avec, dur); await saveStore("cal"); toast(avec ? (to >= today() ? `🤝 Séance avec toi : ${nom} est prévenu(e)` : "🤝 Séance faite avec toi, enregistrée") : "Séance en autonomie enregistrée"); } catch (e) { toast("Enregistrement impossible : " + e.message); }
 };
+// « Celle-ci et les suivantes » : le créneau habituel change dans sa semaine type (récurrence sans fin) ; les semaines d'avant restent comme elles étaient
+async function recurrence(mId, d0, to, time, dur, avec, nom) {
+  let info;
+  try {
+    info = await chezLeClient(mId, () => {
+      const st = S(), p = E.program(st.plan?.programId); if (!p) throw new Error("aucun programme en cours");
+      const orig = origDe(mId, d0, st), vieux = E.dowOf(orig), neuf = E.dowOf(to), lun = addDays(orig, -vieux), t = today();
+      const days = (E.schedule()?.days || E.DAY_NAMES.map((_, i) => ({ on: !!p.days?.[i], time: null, dur: st.profile?.sessionMin || 60, place: null }))).map(x => ({ ...x }));
+      if (!days[vieux].on) throw new Error(`le ${E.DAY_NAMES[vieux].toLowerCase()} n'est pas un de ses jours habituels : déplace cette séance uniquement`);
+      if (neuf !== vieux && days[neuf].on) throw new Error(`${E.DAY_NAMES[neuf].toLowerCase()} a déjà une séance chaque semaine`);
+      const base = days[vieux]; if (neuf !== vieux) days[vieux] = { ...base, on: false };
+      days[neuf] = { ...base, on: true, time, dur, coach: avec };
+      update(s => {
+        s.schedule = { ...(s.schedule || {}), days };
+        const mv = { ...(s.moves || {}) }, sl = { ...(s.slots || {}) };
+        // À partir de cette semaine : les anciens réglages au cas par cas sur ce créneau laissent place au nouveau créneau habituel
+        Object.keys(mv).forEach(k => { if (k >= lun && E.dowOf(k) === vieux) delete mv[k]; });
+        Object.keys(sl).forEach(k => { if (k >= lun && [vieux, neuf].includes(E.dowOf(k)) && !Object.values(mv).includes(k)) delete sl[k]; });
+        // Semaines entre aujourd'hui et celle-ci : la séance reste à son ancien jour
+        if (neuf !== vieux) for (let l = addDays(t, -E.dowOf(t)); l < lun; l = addDays(l, 7)) { const a = addDays(l, neuf), b = addDays(l, vieux); if (a >= t && b >= t) mv[a] = b; }
+        s.moves = mv; s.slots = sl;
+      });
+      return { orig, vieux, neuf, lun };
+    });
+  } catch (e) { return toast("Enregistrement impossible : " + e.message); }
+  // Les créneaux posés au cas par cas sur l'ancien jour (et les horaires réguliers sur 8 semaines) ne doivent plus primer sur le nouveau créneau habituel
+  try {
+    const c = await cloud(), vieux = (A.rows || []).filter(r => r.user_id === mId && r.orig_d >= info.lun && [info.vieux, info.neuf].includes(E.dowOf(r.orig_d))).map(r => r.orig_d);
+    if (vieux.length) await c.coachSlotsDel(mId, vieux);
+    const reg = A.reg?.[mId];
+    if (reg && Object.keys(reg).length) { const r2 = { ...reg }; delete r2[info.vieux]; r2[info.neuf] = { time, dur, avec }; await c.regularSet(mId, Object.entries(r2).filter(([, r]) => r.time).map(([k, r]) => ({ dow: +k, time: r.time, duree: r.dur, avec: r.avec })), true); }
+    else await c.notify("🔁 Ton créneau change", `À partir du ${fmtDate(addDays(info.lun, info.neuf), { weekday: "long", day: "numeric", month: "long" })} : chaque ${E.DAY_NAMES[info.neuf].toLowerCase()}${time ? " à " + time : ""}${avec ? ", avec Thomas" : ", en autonomie"}.`, mId).catch(() => { });
+  } catch (e) { toast("Créneau enregistré, mais nettoyage incomplet : " + e.message); }
+  closeSheet(); await load(true); UI.calDay = to === today() ? null : to; rerender();
+  toast(`🔁 ${nom} : chaque ${E.DAY_NAMES[info.neuf].toLowerCase()}${time ? " à " + time : ""}${avec ? ", avec toi" : ", en autonomie"}`);
+}

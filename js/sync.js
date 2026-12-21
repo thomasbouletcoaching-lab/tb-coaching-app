@@ -78,7 +78,7 @@ export function snapshot(force) {
   try {
     const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), to = new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10);
     const ag2 = E.agenda(from, to);
-    summary.agenda = Object.entries(ag2).filter(([, a]) => a.st !== "rest").map(([d, a]) => ({ d, st: a.st, title: a.title || "", time: a.time || (a.w?.[0] ? new Date(a.w[0].start).toTimeString().slice(0, 5) : null), dur: a.dur || null, place: a.place || null, moved: !!a.moved }));
+    summary.agenda = Object.entries(ag2).filter(([, a]) => a.st !== "rest").map(([d, a]) => ({ d, st: a.st, title: a.title || "", time: a.time || (a.w?.[0] ? new Date(a.w[0].start).toTimeString().slice(0, 5) : null), dur: a.dur || null, place: a.place || null, moved: !!a.moved, coach: !!a.coach, idx: a.idx ?? null }));
     const since = Date.now() - 7 * 864e5, w7 = st.workouts.filter(w => new Date(w.end).getTime() >= since);
     const days7 = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
     const acts = [lw?.end?.slice(0, 10), ...Object.keys(st.food || {}).filter(k => (st.food[k] || []).length), ...Object.keys(st.daily || {}).filter(k => Object.keys(st.daily[k] || {}).length)].filter(Boolean).sort();
@@ -213,6 +213,9 @@ export async function pullSaisies() {
       for (const [d, l] of Object.entries(p.foodDel || {})) st.food[d] = (st.food[d] || []).filter(e => !l.includes(String(e.id)));
       for (const [d, l] of Object.entries(p.food || {})) st.food[d] = [...(st.food[d] || []).filter(e => !l.some(x => String(x.id) === String(e.id))), ...l];
       if (p.echanges) st.echanges = { ...(st.echanges || {}), ...p.echanges };
+      // Semaine type, déplacements et créneaux réglés par le coach (récurrence « celle-ci et les suivantes »)
+      if ("schedule" in p) st.schedule = p.schedule;
+      for (const k of ["moves", "slots"]) if (p[k]) { const o = { ...(st[k] || {}) }; for (const [d, v] of Object.entries(p[k])) { if (v == null) delete o[d]; else o[d] = v; } st[k] = o; }
       for (const [n, l] of Object.entries(p.lifts || {})) { const h = st.lifts[n] = st.lifts[n] || []; for (const x of l) if (!h.some(y => y.d === x.d && y.e1rm === x.e1rm)) h.push(x); h.sort((a, b) => String(a.d).localeCompare(String(b.d))); }
     }
   });

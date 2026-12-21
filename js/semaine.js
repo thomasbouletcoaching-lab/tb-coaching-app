@@ -189,7 +189,7 @@ function raisonCreneau(d, voisines, seance) {
 // ---------- Vers l'agenda existant ----------
 // Semaine type : au format de S().schedule ({ days: [{ on, time, dur, place }] }) lu par engine.js
 export function versSchedule(plan, ancien = null) {
-  const days = Array.from({ length: 7 }, (_, i) => { const old = ancien?.days?.[i] || {}; return { on: false, time: old.time || null, dur: old.dur || 60, place: old.place || null }; });
-  plan.affectations.forEach(a => { days[a.dow] = { on: true, time: hhmm(a.debut), dur: a.fin - a.debut, place: a.lieu || null }; });
+  const days = Array.from({ length: 7 }, (_, i) => { const old = ancien?.days?.[i] || {}; return { on: false, time: old.time || null, dur: old.dur || 60, place: old.place || null, ...(old.coach ? { coach: true } : {}) }; });
+  plan.affectations.forEach(a => { const old = ancien?.days?.[a.dow] || {}; days[a.dow] = { on: true, time: hhmm(a.debut), dur: a.fin - a.debut, place: a.lieu || null, ...(old.coach ? { coach: true } : {}) }; });
   return { days };
 }

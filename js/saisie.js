@@ -9,7 +9,12 @@ const baseOf = () => ({
   f: new Map(Object.entries(S().food || {}).flatMap(([d, l]) => l.map(e => [d + "|" + e.id, J(e)]))),
   l: Object.fromEntries(Object.entries(S().lifts || {}).map(([k, h]) => [k, h.length])),
   e: J(S().echanges || {}),
+  sc: J(S().schedule || null),
+  mv: Object.fromEntries(Object.entries(S().moves || {}).map(([k, v]) => [k, J(v)])),
+  sl: Object.fromEntries(Object.entries(S().slots || {}).map(([k, v]) => [k, J(v)])),
 });
+// Clés changées d'un objet par jour (déplacements, créneaux) : nouvelle valeur, ou null si retirée
+const diffJours = (cur = {}, base = {}) => { const o = {}; for (const [k, v] of Object.entries(cur)) if (base[k] !== J(v)) o[k] = v; for (const k of Object.keys(base)) if (!(k in cur)) o[k] = null; return Object.keys(o).length ? o : null; };
 export function diffSaisie() {
   if (!M) return null;
   const cur = S(), out = { workouts: [], wDel: [], food: {}, foodDel: {}, lifts: {} };
@@ -21,7 +26,9 @@ export function diffSaisie() {
   for (const k of M.base.f.keys()) if (!seenF.has(k)) { const i = k.indexOf("|"), d = k.slice(0, i), id = k.slice(i + 1); (out.foodDel[d] = out.foodDel[d] || []).push(id); }
   for (const [n, h] of Object.entries(cur.lifts || {})) { const b = M.base.l[n] || 0; if (h.length > b) out.lifts[n] = h.slice(b); }
   if (J(cur.echanges || {}) !== M.base.e) out.echanges = cur.echanges || {};
-  const vide = !out.echanges && !out.workouts.length && !out.wDel.length && !Object.keys(out.food).length && !Object.keys(out.foodDel).length && !Object.keys(out.lifts).length;
+  if (J(cur.schedule || null) !== M.base.sc) out.schedule = cur.schedule || null;
+  const mv = diffJours(cur.moves, M.base.mv), sl = diffJours(cur.slots, M.base.sl); if (mv) out.moves = mv; if (sl) out.slots = sl;
+  const vide = !out.echanges && !("schedule" in out) && !mv && !sl && !out.workouts.length && !out.wDel.length && !Object.keys(out.food).length && !Object.keys(out.foodDel).length && !Object.keys(out.lifts).length;
   return vide ? null : out;
 }
 async function flush() {
